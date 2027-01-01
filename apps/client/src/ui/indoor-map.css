@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+#big .map-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 13px;
+  background: #e6eaf2;
+}
+
+#big .map-switch button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+}
+
+#big .map-switch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+
+#big .map-switch button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+#ensia-floor-map {
+  flex: none;
+  max-width: 100%;
+  border-radius: 14px;
+}
