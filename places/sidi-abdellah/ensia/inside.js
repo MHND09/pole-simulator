@@ -1,3 +1,5 @@
+import { personLights } from './person-light.js';
+import occupants from './occupants.js';
 import { addDisplays } from './displays.js';
 import drawEntrance from './entrance.js';
 import floorMap from './floor.js';
@@ -225,8 +227,15 @@ export default function drawSchool(tools) {
   const material = lighting.material(new T.MeshBasicMaterial({ map: atlas, alphaTest: .32 }), 'signs', cutaway);
   const refresh = addDisplays(tools, atlas, signs);
   group.add(new T.Mesh(merge(signs), material));
+  personLights.origin.value[0] = group.position.x;
+  personLights.origin.value[1] = group.position.z;
+  const player = { x: 0, z: 0 };
+  const animate = occupants({ ...tools, cutaway, playerPosition: () => player });
   const fixtures = tools.drawEnsiaFixtures(tools, material => lighting.material(material, 'doors', cutaway));
-  group.userData.frame = (dt, minute, x, z, state) => {
+  group.userData.frame = (dt, minute, x, z, state, nearby) => {
+    player.x = x;
+    player.z = z;
+    animate(dt, minute, state.doors, nearby);
     lighting.update(minute, state.lights, state.doors);
     fixtures.update(state);
     refresh();

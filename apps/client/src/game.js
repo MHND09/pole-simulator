@@ -1,3 +1,5 @@
+import { lightPerson } from '../../../places/sidi-abdellah/ensia/person-light.js';
+import { ensiaAcoustics } from '../../../places/sidi-abdellah/ensia/audio.js';
 import { schoolActions } from './ui/ensia-actions.js';
 import * as THREE from 'three';
 import CAMPUS from '@pole/map/campus.json';
@@ -387,7 +389,7 @@ const hop=(f,n)=>G[n][2].reduce((a,b)=>f[b]<f[a]?b:a,n);
 /* ---------- PEOPLE ---------- */
 const SK=['#d9a57c','#c48d62','#a87048','#e2b592','#b97d55'],HR=['#17110e','#221710','#31211a','#4a3122'];
 const clothT=tex(256,256,g=>{g.fillStyle='#e4e4e4';g.fillRect(0,0,256,256);for(let i=0;i<46;i++){const x=R()*256,y=R()*256,l=30+R()*90,a=R()*6.28,w=5+R()*12;g.save();g.translate(x,y);g.rotate(a);const q=g.createLinearGradient(0,-w,0,w);q.addColorStop(0,'#fff0');q.addColorStop(.35,'#ffffff80');q.addColorStop(.6,'#6d6d7466');q.addColorStop(1,'#6d6d7400');g.fillStyle=q;g.fillRect(-l/2,-w,l,w*2);g.restore()}for(let i=0;i<9000;i++){g.fillStyle=i%2?'#ffffff22':'#00000018';g.fillRect(R()*256,R()*256,1.6,1.6)}});clothT.wrapS=clothT.wrapT=T.RepeatWrapping;
-const people=[],bodyMat=new T.MeshLambertMaterial({vertexColors:true,map:clothT,side:T.DoubleSide,skinning:true});
+const people=[],bodyMat=lightPerson(new T.MeshLambertMaterial({vertexColors:true,map:clothT,side:T.DoubleSide,skinning:true}));
 // a person is one mesh: every joint is a bone, every shape belongs to exactly one bone and is given in the space of that bone
 let BN=[];const bone=(L,p,x,y,z)=>{const m=new T.Bone();m.position.set(x,y,z);p.add(m);BN.push([m,L]);return m};
 const skin=g=>{const q=merge(BN.flatMap(b=>b[1])),n=q.attributes.position.count,I=new Uint8Array(n*4),W=new Uint8Array(n*4);let i=0;BN.forEach(([,L],b)=>{for(const{g}of L)for(let k=g.attributes.position.count;k--;i++){I[i*4]=b;W[i*4]=255}});
@@ -440,7 +442,7 @@ function person(kind,x,z,o={}){BN=[];SEG=kind=='me'?1:SEG0; // the player is alw
   if(o.hat==3)H0.push(part(SG(.335,24,14,0,6.2832,0,1.4),C,0,.43,-.045,.93*w,1.08*w,1.03*w,-.3),part(TG(.302,.05,8,26),dark(C,.82),0,.475,-.02,.95*w,1.03*w,1.1,1.3));
   if(o.hat==4)H0.push(part(cyl(.235,.315,.25,24),C,0,.655,-.03,.95*w,1,w),part(cyl(.315,.47,.13,24),dark(C,.86),0,.5,-.02,.93*w,1,w))}
  if(o.eyes){const F=o.eyes==2?'#0c0d11':'#23252c';for(const e of[-1,1])H0.push(o.eyes==2?part(sph(.078,14,10),F,e*.105,.385,.262,1,.8,.3):part(TG(.068,.0095,6,22),F,e*.105,.385,.285),part(bx(.012,.018,.27),F,e*.235,.4,.14,1,1,1,0,0));H0.push(part(bx(.06,.014,.014),F,0,.4,.29))}
- const head=new T.Group();head.position.set(0,1.27,.02);head.scale.setScalar(.88);tor.add(head);const fm=new T.Mesh(headG,faceOf(sk,o.angry?1:0,kind=='me'||o.skin?0:R()<.45?1:0,fem?1:0));fm.position.set(0,.36,0);fm.userData.face=kind!='me';fm.castShadow=true;head.add(fm);bone(H0,head,0,0,0);
+ const head=new T.Group();head.position.set(0,1.27,.02);head.scale.setScalar(.88);tor.add(head);const fm=new T.Mesh(headG,lightPerson(faceOf(sk,o.angry?1:0,kind=='me'||o.skin?0:R()<.45?1:0,fem?1:0)));fm.position.set(0,.36,0);fm.userData.face=kind!='me';fm.castShadow=true;head.add(fm);bone(H0,head,0,0,0);
  const bare=st=='tee'||st=='nurse',fc=bare?sk:top;
  const arm=e=>{const a=bone([part(lat([[.015,.08],[.12,.06],[.142,-.06],[.13,-.3],[.112,-.56],[.02,-.6]],14),top),...(bare?[part(lat([[.108,-.3],[.1,-.5],[.092,-.6]],12),sk)]:[])],tor,e*.44,.96,0),f=bone([part(lat([[.02,.05],[.108,.02],[.112,-.12],[.092,-.34],[.078,-.48],[.02,-.5]],14),fc),...(bare?[]:[part(cyl(.088,.088,.07,14),J,0,-.45,0)]),...handP(sk,e),...(kind=='guard'&&e>0?batP():[]),...(o.kit&&e<0?kitP():[])],a,0,-.57,0);return[a,f]};
  const legs=e=>{const a=bone([part(lat([[.02,.1],[.17,.07],[.195,-.08],[.175,-.38],[.135,-.72],[.02,-.8]],16),leg)],bd,e*.165,1.56,0),f=bone([part(lat([[.02,.06],[.13,.03],[.138,-.16],[.115,-.42],[.1,-.66],[.115,-.72],[.02,-.72]],16),leg),part(sph(.13,14,10),shoe,0,-.73,.06,.82,.62,1.75),part(sph(.11,12,8),shoe,0,-.68,-.05,.9,.8,.95),part(cyl(.14,.14,.045,18),shoe=='#dcdcd6'?'#f4f4f0':'#d9d6cc',0,-.8,.06,.8,1,1.7)],a,0,-.76,0);return[a,f]};
@@ -564,7 +566,8 @@ const pops=[];const pop=(x,y,z,col='#ffd23c')=>{for(let i=0;i<7;i++){const m=box
 let ac;const beep=(f,d=.1,ty='square',v=.06)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=ty;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*.5),ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)};
 const ambience=createAmbience(()=>ac);
 // a foot touches the ground twice in each turn of the walk
-function foot(c,hard){const d=dist(c,me);if(d>16)return;ambience.foot(groundAt(c.x,c.z),1-d/16,d?((c.x-me.x)*Math.cos(yaw)-(c.z-me.z)*Math.sin(yaw))/16:0,c==me,hard)}
+function acousticAt(c){const i=roomAt(c.x,c.z);if(HOUSES[i]?.key!=='ai')return;const o=roomCentre(i);return ensiaAcoustics(c.x-o.x,c.z-o.z)}
+function foot(c,hard){const d=dist(c,me);if(d>16)return;ambience.foot(groundAt(c.x,c.z),1-d/16,d?((c.x-me.x)*Math.cos(yaw)-(c.z-me.z)*Math.sin(yaw))/16:0,c==me,hard,acousticAt(c))}
 function feet(c){const n=Math.floor(c.ph/Math.PI+.5),up=lift(c)>.05;if(c.sp>.3&&n!=c.fs&&!up&&c.fs!=null)foot(c,1);c.fs=n;if(c.up&&!up)foot(c,1.8);c.up=up}
 const win3=()=>[440,554,660].forEach((f,i)=>setTimeout(()=>beep(f*1.5,.2,'triangle',.1),i*110));
 
@@ -971,7 +974,7 @@ function hud(){phone.update();jerya.update();chat.update();$('phoneb').hidden=ph
  const m=M[S.m],p=goalAt();set($('goal').children[0],E?E.t:m?m.t:'Free roam');set($('goal').children[1],p?`${E?E.d():m.d()} (${Math.round(dist(onMap(HOUSES,me),p))} m)`:S.t>=1080?`Go to ${home().n} to sleep.`:'Class at 09:00 and 14:00. The rest is up to you.');if(eatery.hint)eatery.hint.forEach((t,i)=>set($('goal').children[i],t));
  buttons();drawMap()}
 const C1=new T.Color,DARK=new T.Color('#1a2130');
-function light(){const t=mode=='title'||trying?640:rooms.shown>=0?720:S.t,h=(t-780)/420,east=-h*45-22;heaven.set(t,east,36,cam,C1);shine.update(rd,t);sc.background=rooms.shown>=0?DARK:C1;sc.fog.color.copy(sc.background);
+function light(){const t=mode=='title'||trying?640:rooms.shown>=0&&HOUSES[rooms.shown]?.key!='ai'?720:S.t,h=(t-780)/420,east=-h*45-22;heaven.set(t,east,36,cam,C1);shine.update(rd,t);sc.background=rooms.shown>=0?DARK:C1;sc.fog.color.copy(sc.background);
  const n=nightOf(t);daylight(t);for(const m of glow)m.emissiveIntensity=n*.95;lampLight.set(n,sc.fog.near,sc.fog.far);sun.position.set(me.x+east,me.y+48-18*clamp(Math.abs(h),0,1)**2,me.z+36);sun.target.position.set(me.x,me.y,me.z)}
 let cd=8.5,tilt=.36,camY=0;const cp=new T.Vector3;
 /* ---------- WARDROBE: the player's own body, seen from the front, above the choices ---------- */
@@ -1017,7 +1020,7 @@ function tickAll(dt){controls.frame();if(mode!='title'&&mode!='look')placeNow();
  {const u=(performance.now()/26000)%2,k=u<1?u:2-u;train.position.set(RA[0]+(RB[0]-RA[0])*k,0,RA[1]+(RB[1]-RA[1])*k);train.position.y=H(train.position.x,train.position.z);train.rotation.y=Math.atan2(RB[0]-RA[0],RB[1]-RA[1])}
  meeting(dt);if(mode=='play'&&(routeT-=dt)<0&&goalAt()){routeT=1;findRoute(goalAt())}
  ball.visible=S.m==3&&step>0;if(ball.visible)step==2?ball.position.set(me.x-Math.sin(me.ry)*.9,me.y+2.2,me.z-Math.cos(me.ry)*.9):ball.position.set(SPOT.ballAt.x,H(SPOT.ballAt.x,SPOT.ballAt.z)+.55,SPOT.ballAt.z);
- wind.step(dt);doorMarks.step(dt,me,mode!='title'&&mode!='look'&&rooms.shown<0,mayGoIn);if(mode!='title')zones.step(dt,onMap(HOUSES,me));if(mode!='title')ambience.step(dt,S.t,rooms.shown>=0);rooms.frame(dt,720,me,ensia.state());light();camera(dt);sky.position.copy(cam.position);cull();{const f=mode=='title'?1100:by3(460,600,720)*reach;sc.fog.far=f;sc.fog.near=mode=='title'?260:by3(70,100,120)*reach;if(cam.far!=f+30){cam.far=f+30;cam.updateProjectionMatrix()}}drawSpots();if(mode!='title'&&fn%by3(5,3,2)==0)hud();rd.shadowMap.needsUpdate=shade>1?fn%by3(2,1,1)==0:shade==1;if(shade==1)shade=0;fn++;if(!bench||bench.before())draw(1)}
+ wind.step(dt);doorMarks.step(dt,me,mode!='title'&&mode!='look'&&rooms.shown<0,mayGoIn);if(mode!='title')zones.step(dt,onMap(HOUSES,me));if(mode!='title')ambience.step(dt,S.t,rooms.shown>=0,acousticAt(me));rooms.frame(dt,S.t,me,ensia.state(),net?people:undefined);light();camera(dt);sky.position.copy(cam.position);cull();{const f=mode=='title'?1100:by3(460,600,720)*reach;sc.fog.far=f;sc.fog.near=mode=='title'?260:by3(70,100,120)*reach;if(cam.far!=f+30){cam.far=f+30;cam.updateProjectionMatrix()}}drawSpots();if(mode!='title'&&fn%by3(5,3,2)==0)hud();rd.shadowMap.needsUpdate=shade>1?fn%by3(2,1,1)==0:shade==1;if(shade==1)shade=0;fn++;if(!bench||bench.before())draw(1)}
 /* ---------- LOST GRAPHICS: a phone can take the 3D view away. Save, go one quality level down and offer a reload ---------- */
 $('view').addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode=='lost')return;if(mode!='title')save();mode='lost';const down=!document.hidden&&!LITE;if(down)setTier(Q-1);
  for(const i of['talk','quiz','menu','big','title'])$(i).hidden=true;$('panel').hidden=false;$('panel').children[0].textContent='Graphics stopped';$('panel').children[1].textContent='This device ran out of room for the 3D view. '+(down?'The game will restart with lighter graphics.':'Close other apps and tabs, then restart.')+' Your progress is saved.';$('opts').innerHTML='';const b=document.createElement('button');b.className='go';b.textContent='Restart';b.onclick=()=>location.reload();$('opts').append(b)});
