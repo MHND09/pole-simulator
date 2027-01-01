@@ -1,8 +1,16 @@
 import type { Body, Solid } from './world.ts';
+import { roomCentre, type Door, type Inside } from './rooms.ts';
+import { BODY } from './walk.ts';
 
-/** Where people sit on the central square: wooden benches in two rows and the curved stone benches of the oval gardens. Units. */
-/** back: whoever gets up steps back, because there is a table in front. */
-export interface Spot { x: number; z: number; ry: number; back?: true }
+/** One place to sit. `back` stands behind the seat, away from a restaurant table. */
+export interface Spot extends Body {
+  ry: number;
+  back?: true;
+  /** Adjustment to the bench pose in character model units. */
+  lift?: number;
+  /** An indoor seat's clear place to stand and approach from. */
+  stand?: Body & { clearFrom(body: Body): boolean };
+}
 /** Length and depth of a wooden bench. They stand in two straight rows, one on each side of the rectangle with the palm trees, facing each other. */
 export const BENCH = { w: 4.2, d: 1.1 };
 /** From the middle of one bench to the next: 3 units free in between. */
@@ -35,10 +43,67 @@ const CURVED = GARDENS.flatMap(g => CURVES.flatMap(c => {
     return { x, z, ry: Math.atan2(z0 - z, x - x0) }; // square to the bench, into the garden
   });
 }));
-/** Every place to sit. The number of a place is what the server sends: add new ones at the end. */
+/** The campus benches occupy the first seat IDs sent by the server. */
 export const BENCH_SPOTS: readonly Spot[] = [...WOODEN, ...CURVED];
 export const BENCH_REACH = 1.9;
 const FRONT = 1.2;
+
+export interface SeatsFile {
+  door: string;
+  /** Positions are room-local. Facing is in degrees, clockwise from south. */
+  seats: readonly (readonly [x: number, z: number, facing: number, lift: number, standX: number, standZ: number])[];
+}
+
+/** Does the line miss the interior of the box, expanded by r? */
+function clearOf(from: Body, to: Body, [x, z, w, d]: Inside['solids'][number], r = 0): boolean {
+  let enter = 0, leave = 1;
+  for (const [a, b, half] of [[from.x - x, to.x - x, w / 2 + r], [from.z - z, to.z - z, d / 2 + r]]) {
+    const way = b - a;
+    if (way === 0) {
+      if (Math.abs(a) >= half) return true;
+      continue;
+    }
+    const lo = (-half - a) / way, hi = (half - a) / way;
+    enter = Math.max(enter, Math.min(lo, hi));
+    leave = Math.min(leave, Math.max(lo, hi));
+    if (enter >= leave) return true;
+  }
+  return false;
+}
+
+/** Load indoor seats in door order so the client and server assign the same IDs. */
+export function roomSeats(doors: readonly Door[], files: Iterable<SeatsFile>): Spot[] {
+  const byRoom = new Map<number, Spot[]>();
+  for (const file of files) {
+    const i = doors.findIndex(d => d.key === file.door), room = doors[i]?.room;
+    if (!room || byRoom.has(i)) throw new Error(`Seats for ${file.door}: expected one file for a furnished room`);
+    const centre = roomCentre(i);
+    const spots = file.seats.map((row, n): Spot => {
+      if (row.length !== 6 || !row.every(Number.isFinite)) throw new Error(`Seat ${n + 1} in ${file.door}: expected [x, z, facing, lift, standX, standZ]`);
+      const [x, z, facing, lift, standX, standZ] = row;
+      const seat = { x, z }, at = { x: standX, z: standZ };
+      const obstructed = room.solids.some(s => !clearOf(at, at, s, BODY) ||
+        (clearOf(seat, seat, s) && !clearOf(seat, at, s)));
+      if (Math.abs(x) >= room.w / 2 || Math.abs(z) >= room.d / 2 ||
+          Math.abs(standX) >= room.w / 2 - BODY || Math.abs(standZ) >= room.d / 2 - BODY ||
+          Math.hypot(x - standX, z - standZ) >= BENCH_REACH || obstructed) {
+        throw new Error(`Seat ${n + 1} in ${file.door}: stand within reach on clear floor`);
+      }
+      return {
+        x: centre.x + x, z: centre.z + z, ry: facing * Math.PI / 180, lift,
+        stand: {
+          x: centre.x + standX, z: centre.z + standZ,
+          clearFrom: b => {
+            const local = { x: b.x - centre.x, z: b.z - centre.z };
+            return room.solids.every(s => clearOf(local, at, s));
+          },
+        },
+      };
+    });
+    byRoom.set(i, spots);
+  }
+  return doors.flatMap((_, i) => byRoom.get(i) ?? []);
+}
 
 /** The wooden ones only: the curved ones are in solids.json with the rest of the square. */
 export const benchSolids = (): Solid[] => BENCHES.map(({ x, z }) => ({ low: 1, x, z, w: BENCH.w, d: BENCH.d, x0: x - BENCH.w / 2, x1: x + BENCH.w / 2, z0: z - BENCH.d / 2, z1: z + BENCH.d / 2 }));
@@ -47,9 +112,19 @@ export const benchSolids = (): Solid[] => BENCHES.map(({ x, z }) => ({ low: 1, x
 export function freeSpot(b: Body, taken: Iterable<number>, reach = BENCH_REACH, spots: readonly Spot[] = BENCH_SPOTS): number {
   const no = new Set(taken);
   let best = -1, near = reach;
-  spots.forEach((c, i) => { const d = Math.hypot(c.x - b.x, c.z - b.z); if (d < near && !no.has(i)) { near = d; best = i; } });
+  spots.forEach((c, i) => {
+    if (no.has(i)) return;
+    const d = Math.hypot(c.x - b.x, c.z - b.z);
+    if (d >= reach) return;
+    const stand = c.stand, approach = stand ? Math.hypot(stand.x - b.x, stand.z - b.z) : d;
+    if (approach < near && (!stand || stand.clearFrom(b))) { near = approach; best = i; }
+  });
   return best;
 }
 
 /** Where you stand after getting up. */
-export const beforeBench = (c: Spot): Spot => { const d = c.back ? -FRONT : FRONT; return { x: c.x + Math.sin(c.ry) * d, z: c.z + Math.cos(c.ry) * d, ry: c.ry }; };
+export const beforeBench = (c: Spot): Spot => {
+  if (c.stand) return { x: c.stand.x, z: c.stand.z, ry: c.ry };
+  const d = c.back ? -FRONT : FRONT;
+  return { x: c.x + Math.sin(c.ry) * d, z: c.z + Math.cos(c.ry) * d, ry: c.ry };
+};

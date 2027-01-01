@@ -1,6 +1,6 @@
 import DOORS from '@pole/map/doors.json';
 import { CHAT_SPOT_NAMES } from '@pole/content';
-import { ARENA, CIRCLE, furnish, openRestaurants, withRestaurants, kioskAt, type Door, type Place, type Restaurant, type RestaurantFile, type Spot, BENCH_SPOTS, chairsOf } from '@pole/shared';
+import { ARENA, CIRCLE, furnish, openRestaurants, withRestaurants, kioskAt, type Door, type Place, type Restaurant, type RestaurantFile, type SeatsFile, type Spot, BENCH_SPOTS, chairsOf, roomSeats } from '@pole/shared';
 import type { Zone } from './render/zones.ts';
 
 /* Every folder in /places is one building. They are found here by themselves: adding one never changes a shared file. How to: places/README.md */
@@ -14,12 +14,15 @@ const nears = all(import.meta.glob<any>('../../../places/*/*/near.{js,ts}', { im
 
 /** Every restaurant.json, all drawn and run by the same code. */
 export const RESTAURANTS: Restaurant[] = openRestaurants([...all(import.meta.glob<RestaurantFile>('../../../places/*/*/restaurant.json', { eager: true, import: 'default' }))].map(([f, r]) => [f.split('/')[1], r]));
-/** Every place to sit: the benches, then the chairs of the restaurants. The server counts them the same way. */
-export const SEATS: readonly Spot[] = [...BENCH_SPOTS, ...chairsOf(RESTAURANTS)];
 
 const byDoor = (m: Map<string, any>) => Object.fromEntries([...places].flatMap(([f, p]) => m.has(f) ? p.doors.map(k => [k, m.get(f)]) : []));
 /** The doors, each with the room behind it. */
 export const HOUSES: Door[] = withRestaurants(furnish(DOORS, places.values()), RESTAURANTS);
+/** IDs match the server: campus benches, restaurant chairs, then indoor seats. */
+export const SEATS: readonly Spot[] = [
+  ...BENCH_SPOTS, ...chairsOf(RESTAURANTS),
+  ...roomSeats(HOUSES, Object.values(import.meta.glob<SeatsFile>('../../../places/*/*/seats.json', { eager: true, import: 'default' }))),
+];
 export const DOOR_OF: Record<string, any> = byDoor(fronts);
 /** door key -> loads the function that draws the inside. None: the hall that waits for the community. */
 export const INSIDES: Record<string, () => Promise<any>> = { ...byDoor(insides), ...Object.fromEntries(RESTAURANTS.map(r => [r.key, () => import('./render/restaurant.ts').then(m => m.drawInside(r))])) };

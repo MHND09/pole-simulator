@@ -3,7 +3,7 @@ import type { Plate } from '../sim/restaurant.ts';
 import { SPECIALS, goodSetup, type Special, type WolfSetup, type WolfView } from '../sim/wolf.ts';
 
 /** Goes up on every change that an older phone would not understand. */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 export const ROOM = 'campus';
 export const PORT = 2567;
 /** The same game over https, which phones ask for before they give the microphone. */
@@ -31,7 +31,8 @@ export interface Look { id: number; kind: 'player' | 'student' | 'guard' | 'frie
 export type Pose = [id: number, x: number, z: number, ry: number, sp: number, jh: number, act: number];
 /** The exact state of your own body after input number ack, so that the phone can replay the rest. */
 export type Self = [x: number, z: number, ry: number, jh: number, vy: number];
-export interface Snapshot { t: number; clock: number; online: number; ack: number; me: Self; p: Pose[]; add?: Look[]; del?: number[]; order?: OrderState; hurt?: HurtState; ride?: RideState; bench?: number; meal?: MealMsg }
+/** ensia: the six fixture flags, sent with positions when inside the school. */
+export interface Snapshot { t: number; clock: number; online: number; ack: number; me: Self; p: Pose[]; add?: Look[]; del?: number[]; order?: OrderState; hurt?: HurtState; ride?: RideState; bench?: number; meal?: MealMsg; ensia?: number }
 /** 'k' from the phone: the id of a snack at the kiosk. 'k' back: the same id, once it was handed over. */
 /** 'c' from the phone: on the bench in front of me, or up again. bench in the snapshot: the one you sit on, only while you do. */
 /** 'q' from the phone: the number of a dish, at the counter of a restaurant. 'q' to every phone, when something changed: what stands on the tables. */
@@ -60,7 +61,7 @@ export interface Delivered { item: string; rider: number }
 export type Roster = [id: number, name: string, x: number, z: number][];
 /** ticket: secret, only this phone knows it. 'u' to the phone: a new version is waiting, join it with your ticket. */
 /** brawl: this server allows fights everywhere, not only in the arena. */
-export interface Welcome { brawl?: 1; ticket: string; id: number; seed: number; spawn: [x: number, z: number, ry: number] }
+export interface Welcome { brawl?: 1; ticket: string; id: number; seed: number; spawn: [x: number, z: number, ry: number]; ensia?: number }
 
 /** 'g' from the phone, about the Loup-Garou circle. */
 export type WolfMsg = ['join'] | ['leave'] | ['start'] | ['pick', number] | ['setup', WolfSetup];

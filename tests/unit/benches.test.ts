@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { world as w } from '../../apps/server/src/world.ts';
-import { BENCH, BENCHES, BODY, BENCH_SPOTS, BENCH_REACH, CIRCLE, CURVES, GARDENS, STEP, beforeBench, freeSpot, inP, walk } from '../../packages/shared/src/index.ts';
+import { SEATS } from '../../apps/client/src/places.ts';
+import { doors, restaurants, seats, world as w } from '../../apps/server/src/world.ts';
+import { BENCH, BENCHES, BODY, BENCH_SPOTS, BENCH_REACH, CIRCLE, CURVES, GARDENS, STEP, beforeBench, chairsOf, createService, freeSpot, inP, roomAt, roomCentre, roomSeats, walk } from '../../packages/shared/src/index.ts';
 
 const WOODEN = BENCH_SPOTS.slice(0, BENCHES.length * 3), CURVED = BENCH_SPOTS.slice(WOODEN.length);
 
@@ -41,4 +42,48 @@ it('nobody walks through a bench', () => {
   const c = BENCH_SPOTS[0], b = { x: c.x, z: c.z + 3, ry: 0, sp: 0, jh: 0, vy: 0 };
   for (const s of BENCHES) { const q = { x: s.x + BENCH.w / 2 - 0.3, z: s.z }; w.bump(q, BODY); expect(Math.abs(q.x - s.x) > BENCH.w / 2 || Math.abs(q.z - s.z) > BENCH.d / 2).toBe(true); }
   for (let t = 0; t < 1; t += STEP) { walk(w, b, { a: Math.PI, l: 1, j: false }); expect(Math.max(Math.abs(b.x - c.x), Math.abs(b.z - c.z))).toBeGreaterThan(0.9); }
+});
+
+it('appends the same 58 ENSIA seat IDs on client and server after the restaurant chairs', () => {
+  const campusSeats = [...BENCH_SPOTS, ...chairsOf(restaurants)];
+  expect(seats.slice(0, campusSeats.length)).toEqual(campusSeats);
+  expect(seats).toHaveLength(campusSeats.length + 58);
+  const positions = (list: typeof seats) => list.map(c => [c.x, c.z, c.ry, c.lift, beforeBench(c)]);
+  expect(positions(SEATS)).toEqual(positions(seats));
+  const ai = doors.findIndex(d => d.key === 'ai');
+  expect(seats.slice(campusSeats.length).every(c => roomAt(c.x, c.z) === ai)).toBe(true);
+});
+
+it('each ENSIA seat has space to stand and can be taken by only one player within reach', () => {
+  const first = BENCH_SPOTS.length + chairsOf(restaurants).length;
+  const ai = doors.findIndex(d => d.key === 'ai'), centre = roomCentre(ai), room = doors[ai].room!;
+  for (let i = first; i < seats.length; i++) {
+    const c = seats[i], stand = beforeBench(c), body = { ...stand };
+    // Each pose belongs to a chair or bench solid in the room.
+    expect(room.solids.some(([x, z, width, depth, h]) => h <= .15 &&
+      Math.abs(c.x - centre.x - x) < width / 2 && Math.abs(c.z - centre.z - z) < depth / 2), `seat ${i}`).toBe(true);
+    w.bump(body, BODY);
+    expect(body, `stand up from seat ${i}`).toEqual(stand);
+    expect(freeSpot(body, [], undefined, seats), `sit again on seat ${i}`).toBe(i);
+    expect(freeSpot(body, [i], BENCH_REACH + .6, seats)).not.toBe(i);
+  }
+});
+
+it('sitting at ENSIA does not get a restaurant order served', () => {
+  const first = BENCH_SPOTS.length + chairsOf(restaurants).length;
+  const service = createService(restaurants, () => 1);
+  expect(service.order('student', 0, 0)).toBe(true);
+  for (let i = first; i < seats.length; i++) {
+    expect(service.step(STEP, () => i - BENCH_SPOTS.length)).toEqual([]);
+    expect(service.meal('student')?.state).toBe('unseated');
+  }
+});
+
+it('rejects an indoor sit request through a partition even with online reach slack', () => {
+  const doors = [{ key: 'test', name: 'Test', x: 0, z: 0, nx: 0, nz: 1, room: { w: 10, d: 10, h: 5, solids: [[0, 0, .3, 5, 5]] as const } }];
+  const spots = roomSeats(doors, [{ door: 'test', seats: [[-.8, 0, 90, 0, -1.6, 0]] }]);
+  expect(freeSpot(beforeBench(spots[0]), [], undefined, spots)).toBe(0);
+  expect(freeSpot({ x: -3.4, z: roomCentre(0).z }, [], BENCH_REACH + .6, spots)).toBe(-1);
+  expect(freeSpot({ x: .8, z: roomCentre(0).z }, [], BENCH_REACH + .6, spots)).toBe(-1);
+  expect(() => roomSeats(doors, [{ door: 'test', seats: [[-.8, 0, 90, 0, .8, 0]] }])).toThrow('stand within reach on clear floor');
 });

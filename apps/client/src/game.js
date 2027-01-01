@@ -1,3 +1,4 @@
+import { schoolActions } from './ui/ensia-actions.js';
 import * as THREE from 'three';
 import CAMPUS from '@pole/map/campus.json';
 import TOWN from '@pole/map/town.json';
@@ -494,7 +495,7 @@ function bedtime(dt){const sleeps=mode!='title'&&!trying&&!kioskOpen(S.t);if(sle
 function selling(dt){const now=performance.now(),real=Math.max(0,now-(seller.at||now))/1000;seller.at=now; // eating takes as long on a slow phone
  if(!bedtime(dt)){const near=mode!='title'&&atKiosk(stallAt,me)&&!me.down,a=near?Math.atan2(me.x-seller.x,me.z-seller.z):stallAt.ry;turn(seller,a,dt*4);seller.sp=0;seller.wave=Math.max(0,(seller.wave||0)-dt);seller.act=seller.wave?ACT.gave:0;if(near&&!seller.met&&(mode=='play'||mode=='online'))say(seller,KIOSK.hello,2.4);if(near)seller.met=20;else seller.met=Math.max(0,seller.met-dt)}
  me.eat=Math.max(0,(me.eat||0)-real);me.full=Math.max(0,(me.full||0)-real)}
-const bought=id=>{const s=SNACKS.find(s=>s.id==id);if(!s)return;me.eat=EAT_TIME;me.full=EAT_EVERY;me.snack=EATING[id];seller.wave=1.2;say(seller,s.line,2.4);beep(760,.09,'triangle',.1);toast(`${s.icon} ${s.name}. Saha!`)};
+const bought=id=>{if(ensia.dispensed(id))return;const s=SNACKS.find(s=>s.id==id);if(!s)return;me.eat=EAT_TIME;me.full=EAT_EVERY;me.snack=EATING[id];seller.wave=1.2;say(seller,s.line,2.4);beep(760,.09,'triangle',.1);toast(`${s.icon} ${s.name}. Saha!`)};
 const bikeG=(g,col='#c8481c')=>{const tube=(x0,y0,z0,x1,y1,z1,c=col,w=.045)=>{const A=new T.Vector3(x0,y0,z0),B=new T.Vector3(x1,y1,z1),m=new T.Mesh(cyl(w,w,A.distanceTo(B),8),mat(c));m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.sub(A).normalize());m.castShadow=true;g.add(m)};
  for(const z of[-1.02,1.02]){const w=new T.Group();w.position.set(0,.62,z);w.userData.w=1;const t=new T.Mesh(new T.TorusGeometry(.56,.055,8,28),mat('#17191d')),r=new T.Mesh(new T.TorusGeometry(.5,.022,6,28),mat('#c9ced6'));for(const q of[t,r]){q.rotation.y=Math.PI/2;q.castShadow=true;w.add(q)}for(let i=0;i<5;i++){const s=box(.014,1,.014,'#b9bec6',0,0,0,w,0);s.rotation.x=i*.628}g.add(w)}
  tube(0,.62,-1.02,0,1.32,-.42);tube(0,.62,-1.02,0,.6,-.12);tube(0,.6,-.12,0,1.42,-.5);tube(0,.6,-.12,0,1.28,.62);tube(0,1.32,-.42,0,1.42,.6);tube(0,.62,1.02,0,1.62,.55,'#c9ced6');tube(-.42,1.72,.42,.42,1.72,.42,'#22252b',.035);tube(0,1.6,.56,0,1.72,.42,'#22252b');for(const e of[-1,1]){tube(e*.42,1.72,.42,e*.42,1.7,.2,'#111',.05);tube(e*.1,.6,-.12,e*.12,.36,.02,'#c9ced6',.03);box(.2,.05,.24,'#17191d',e*.22,.34,.02,g)}const st=new T.Mesh(sph(.16),mat('#17191d'));st.scale.set(.85,.4,1.5);st.position.set(0,1.5,-.55);g.add(st)};
@@ -623,16 +624,19 @@ let E=null,bang=null,charge=0,shots=[];// online, the goal is the friend you cho
 let meet=0;const goalAt=()=>raceUi.goal||(net?meet&&(meet.key?{...meet,distance:Math.round(dist(onMap(HOUSES,me),meet)*2)}:net.friends().find(f=>f.id==meet))||null:E?E.at():M[S.m]?M[S.m].at():null);
 const ITEMS=['Slingshot','Eggs','Crackers'];
 // the main door of a building, from outside and from inside. Online the server decides
+const ensia=schoolActions({doors:HOUSES,player:()=>me,network:()=>net,choice,toast,beep,openMap:()=>bigMap(),
+ cash:()=>S.cash,spend(price,health){S.cash-=price;hp=Math.min(100,hp+health);save()}});
 function doorway(){const eat=eatery.counter()||eatery.waits&&rooms.shown<0&&benchNear();if(eat)return eat; // with an order, the chairs next to the door are for sitting
+ if(HOUSES[rooms.shown]?.key=='ai'){const a=ensia.near();if(a)return a}
  if(rooms.shown>=0&&!HOUSES[rooms.shown]?.room&&!eatery.inside(rooms.shown)&&me.z<roomCentre(rooms.shown).z-2)return['Help build',()=>{const back=mode;mode='panel';feedback.open(()=>{mode=back})}];const d=throughDoor(HOUSES,me.x,me.z);return d&&[d.room<0?'Go out':'Enter',()=>{if(d.room>=0&&gates.closed())return toast(gates.closed());if(net)return orderAt()?toast('Wait for your order outside'):net.door();if(tr>0)return toast('Not while a guard is after you');lock=null;fade(()=>{put(d);me.ry=d.ry;if(d.room<0)bump(me,.6)})}]}
 // the green button online
-const netAction=()=>raceUi.on?null:me.ride?['Get off',()=>net.bike()]:me.sit?['Stand up',()=>net.bench()]:atShop()?['Shop',shop]:doorway()||(bikes.near()&&['Ride',()=>net.bike()])||benchNear();
+const netAction=()=>raceUi.on?null:me.ride?['Get off',()=>net.bike()]:me.sit?ensia.seated(()=>net.bench()):atShop()?['Shop',shop]:doorway()||(bikes.near()&&['Ride',()=>net.bike()])||benchNear();
 // walking in or out: another place, another picture
 function placeNow(){const i=roomAt(me.x,me.z);if(i==rooms.shown)return;const inn=i>=0;if(!inn){const d=HOUSES[rooms.shown];yaw=Math.atan2(d.nx,d.nz)}else yaw=0;rooms.show(i);sky.visible=!inn;pit=inn?.34:.3;tilt=pit;me.y=camY=H(me.x,me.z);route=[];routeT=0;beep(inn?330:440,.12,'triangle',.08)}
 function action(){if(net||raceUi.on)return; // the green button: whatever makes sense here
- if(me.hide)return['Get out',()=>{me.hide=null}];if(me.held||me.climb)return;if(me.sit)return['Stand up',standUp];
+ if(me.hide)return['Get out',()=>{me.hide=null}];if(me.held||me.climb)return;if(me.sit)return ensia.seated(standUp);
  if(me.grab)return me.grab.hp<=me.grab.max*.4?['Finish',finish]:['Throw',throwHim];
- if(me.ride)return['Get off',dismount];if(rooms.shown>=0)return doorway();
+ if(me.ride)return['Get off',dismount];if(rooms.shown>=0)return doorway()||benchNear();
  const m=M[S.m];if(m&&m.use&&!(S.m==1&&step==1)&&!(S.m==2&&step)&&!(S.m==4&&step)&&near(m.at(),S.m==4?9:3.4))return[S.m==3&&step?(step==1?'Take':'Drop it'):'Talk',m.use];
  if(E&&E.use&&near(E.at()))return[E.lab||'Give',E.use];
  if(near(school())){const i=CLASSES.findIndex((c,i)=>!S.done[i]&&S.t>=c-45&&S.t<c+30);if(i>=0)return['Class',()=>goClass(i)]}
@@ -843,7 +847,7 @@ function pose(c,dt){
  const sh=!ti&&d<by3(14,26,36);if(c.shw!==sh){c.shw=sh;c.g.traverse(m=>{if(m.isMesh&&m!=c.bar)m.castShadow=sh&&!m.userData.face})}
  const p=PZ,t=performance.now()/1000;let stand=0;p.fill(0);p[13]=.1;
  if((c==me&&me.ride)||c.act==ACT.ride){const b=c!=me||me.ride=='bike';if(b){c.ph+=(c==me?me.v:c.sp)*dt*.55;const q=Math.sin(c.ph),k=Math.cos(c.ph);p[0]=p[2]=-1.02;p[1]=p[3]=-.42;p[8]=.42;p[13]=.02;p[4]=-1.02+q*.34;p[6]=-1.02-q*.34;p[5]=1.28-k*.3;p[7]=1.28+k*.3;p[11]=.36}else{p[9]=1.1;p[13]=.75;p[1]=p[3]=-.5;p[4]=-.45;p[6]=.35;p[5]=p[7]=.55;p[8]=.18;p[11]=.12}}
- else if(c==me?me.sit&&mode!='look':c.act==ACT.bench||c.act==ACT.dine){p[4]=p[6]=-1.55;p[5]=p[7]=1.52;p[11]=-.67;p[0]=p[2]=-.62;p[1]=p[3]=-.7;p[13]=.05;p[8]=-.03+Math.sin(t*2+c.ph)*.012;p[10]=Math.sin(t*.6+c.ph)*.16;if(c==me?me.dining:c.act==ACT.dine){const m=Math.max(0,Math.sin(t*2.4+c.ph));p[2]=-.75-m*.45;p[3]=-.8-m*1.15;p[8]=.1-m*.03;p[10]=0}}
+ else if(c==me?me.sit&&mode!='look':c.act==ACT.bench||c.act==ACT.dine){p[4]=p[6]=-1.55;p[5]=p[7]=1.52;p[11]=-.67+((c==me?me.sit:SEATS.find(s=>s.lift!=null&&dist(c,s)<.5))?.lift||0);p[0]=p[2]=-.62;p[1]=p[3]=-.7;p[13]=.05;p[8]=-.03+Math.sin(t*2+c.ph)*.012;p[10]=Math.sin(t*.6+c.ph)*.16;if(c==me?me.dining:c.act==ACT.dine){const m=Math.max(0,Math.sin(t*2.4+c.ph));p[2]=-.75-m*.45;p[3]=-.8-m*1.15;p[8]=.1-m*.03;p[10]=0}}
  else if(c.act>=POSTURE.sit&&c.act<=POSTURE.point&&c.act!=POSTURE.out){p[4]=p[6]=-2.05;p[5]=p[7]=2.35;p[11]=-1.28;p[0]=p[2]=-.95;p[1]=p[3]=-.55;p[13]=.04;p[8]=.1;p[10]=Math.sin(t*.8+c.ph)*.12;if(c.act==POSTURE.closed){p[0]=p[2]=-1.75;p[1]=p[3]=-2.15;p[13]=-.2;p[8]=.3;p[10]=0}if(c.act==POSTURE.point){p[2]=-1.5;p[3]=-.05;p[8]=.02}}
  else if(c.asleep){p[12]=-1.5;p[11]=.26;p[0]=p[2]=-.35;p[1]=p[3]=-1.35;p[13]=-.12;p[4]=p[6]=.02;p[5]=p[7]=.04;p[8]=Math.sin(t*1.5)*.025;p[10]=.25}
  else if(c.down||c.fall>0||c.act==POSTURE.out||c.act==ACT.down)lie(c,p,t,dt);
@@ -1013,7 +1017,7 @@ function tickAll(dt){controls.frame();if(mode!='title'&&mode!='look')placeNow();
  {const u=(performance.now()/26000)%2,k=u<1?u:2-u;train.position.set(RA[0]+(RB[0]-RA[0])*k,0,RA[1]+(RB[1]-RA[1])*k);train.position.y=H(train.position.x,train.position.z);train.rotation.y=Math.atan2(RB[0]-RA[0],RB[1]-RA[1])}
  meeting(dt);if(mode=='play'&&(routeT-=dt)<0&&goalAt()){routeT=1;findRoute(goalAt())}
  ball.visible=S.m==3&&step>0;if(ball.visible)step==2?ball.position.set(me.x-Math.sin(me.ry)*.9,me.y+2.2,me.z-Math.cos(me.ry)*.9):ball.position.set(SPOT.ballAt.x,H(SPOT.ballAt.x,SPOT.ballAt.z)+.55,SPOT.ballAt.z);
- wind.step(dt);doorMarks.step(dt,me,mode!='title'&&mode!='look'&&rooms.shown<0,mayGoIn);if(mode!='title')zones.step(dt,onMap(HOUSES,me));if(mode!='title')ambience.step(dt,S.t,rooms.shown>=0);light();camera(dt);sky.position.copy(cam.position);cull();{const f=mode=='title'?1100:by3(460,600,720)*reach;sc.fog.far=f;sc.fog.near=mode=='title'?260:by3(70,100,120)*reach;if(cam.far!=f+30){cam.far=f+30;cam.updateProjectionMatrix()}}drawSpots();if(mode!='title'&&fn%by3(5,3,2)==0)hud();rd.shadowMap.needsUpdate=shade>1?fn%by3(2,1,1)==0:shade==1;if(shade==1)shade=0;fn++;if(!bench||bench.before())draw(1)}
+ wind.step(dt);doorMarks.step(dt,me,mode!='title'&&mode!='look'&&rooms.shown<0,mayGoIn);if(mode!='title')zones.step(dt,onMap(HOUSES,me));if(mode!='title')ambience.step(dt,S.t,rooms.shown>=0);rooms.frame(dt,720,me,ensia.state());light();camera(dt);sky.position.copy(cam.position);cull();{const f=mode=='title'?1100:by3(460,600,720)*reach;sc.fog.far=f;sc.fog.near=mode=='title'?260:by3(70,100,120)*reach;if(cam.far!=f+30){cam.far=f+30;cam.updateProjectionMatrix()}}drawSpots();if(mode!='title'&&fn%by3(5,3,2)==0)hud();rd.shadowMap.needsUpdate=shade>1?fn%by3(2,1,1)==0:shade==1;if(shade==1)shade=0;fn++;if(!bench||bench.before())draw(1)}
 /* ---------- LOST GRAPHICS: a phone can take the 3D view away. Save, go one quality level down and offer a reload ---------- */
 $('view').addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode=='lost')return;if(mode!='title')save();mode='lost';const down=!document.hidden&&!LITE;if(down)setTier(Q-1);
  for(const i of['talk','quiz','menu','big','title'])$(i).hidden=true;$('panel').hidden=false;$('panel').children[0].textContent='Graphics stopped';$('panel').children[1].textContent='This device ran out of room for the 3D view. '+(down?'The game will restart with lighter graphics.':'Close other apps and tabs, then restart.')+' Your progress is saved.';$('opts').innerHTML='';const b=document.createElement('button');b.className='go';b.textContent='Restart';b.onclick=()=>location.reload();$('opts').append(b)});

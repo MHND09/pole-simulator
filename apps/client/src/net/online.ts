@@ -7,6 +7,7 @@ import { device } from './device.ts';
 import { accountKey } from './account.ts';
 import { ARENA_WORDS, BOUT_WORDS } from '@pole/content';
 import { ARENA, BOUT, keepOut, ropes, type BoutMsg, type BoutNews, inArena, ON_BREAK, parseRefusal, type BreakWhy, type RespectNews, restaurantSolids, type MealMsg, type PlatesMsg, onMap, inRoom, airborne, POSTURE, ACT, BUTTONS, HOLD_FOR_BIG, MOVES, type HitButton, type HitNews, type HurtState, type AvatarCode, type LoadReport, type PerfReport, HOLD_TIME, PORT, PROTOCOL_VERSION, ROOM, STEP, createWorld, onFoot, seeded, travel, type BikeState, type RideState, type Rider, type InputMsg, type JoinOptions, type Delivered, type Look, type OrderState, type Pose, type Rand, type Roster, type Self, type Snapshot, type VoiceMsg, type VoiceNews, type Welcome, type WolfMsg, type WolfState, type RaceMsg, type RaceState, type RunMsg, type RunNews, type TableMsg, type TablesNews, type ChatMsg, type ChatNews } from '@pole/shared';
+import { applyEnsiaDoorSolids, createEnsiaFixtureState, ENSIA_DOOR_MASK, packEnsiaFixtures, readEnsiaFixtures, type EnsiaFixture, type EnsiaFixtureMsg } from '@pole/shared';
 
 /** A body on screen. Built and animated by the game, moved from here. */
 interface Actor { x: number; z: number; y: number; ry: number; sp: number; jh: number; act?: number; hold?: number; eat?: number; snack?: number; v?: number; sr?: number }
@@ -99,6 +100,9 @@ export function seatKept(): Who | null {
 export async function netPlay(who: Who, h: Hooks) {
   const [{ Client }, { default: solids }] = await Promise.all([import('@colyseus/sdk'), import('@pole/map/solids.json')]);
   const w = createWorld(worldData(CAMPUS, TOWN.h, solids, restaurantSolids(RESTAURANTS)), HOUSES);
+  const ensiaFixtures = createEnsiaFixtureState();
+  const defaultFixtures = packEnsiaFixtures(ensiaFixtures);
+  let fixtureBits: number | undefined;
   const client = new Client(`${location.protocol == 'https:' ? 'wss' : 'ws'}://${import.meta.env.DEV ? location.hostname + ':' + PORT : location.host}`);
   const join: JoinOptions = { dev: device(), v: PROTOCOL_VERSION, name: who.name, g: who.g, sch: who.sch, hj: who.hj ? 1 : 0, av: who.av };
   let room!: Awaited<ReturnType<typeof enter>>, welcome!: Welcome;
@@ -113,6 +117,14 @@ export async function netPlay(who: Who, h: Hooks) {
   });
 
   const enter = (from?: string) => client.join(ROOM, { ...join, ...(accountKey() && { acc: accountKey() }), ...(from && { from }) });
+  function syncFixtures(bits: number): boolean {
+    if (bits === fixtureBits) return false;
+    const doorsChanged = fixtureBits === undefined || (fixtureBits & ENSIA_DOOR_MASK) !== (bits & ENSIA_DOOR_MASK);
+    readEnsiaFixtures(ensiaFixtures, fixtureBits = bits);
+    if (doorsChanged) applyEnsiaDoorSolids(HOUSES, ensiaFixtures);
+    return doorsChanged;
+  }
+
   /** Joins and listens. Returns once the server has said who we are. */
   async function connect(from?: string) {
     const r = await enter(from);
@@ -140,6 +152,7 @@ export async function netPlay(who: Who, h: Hooks) {
     r.onLeave(() => { if (r == room && !gone && !moving) void move(); });
     try { welcome = await hello; } catch (e) { void r.leave(); throw e; }
     room = r;
+    syncFixtures(welcome.ensia ?? defaultFixtures);
     if (h.runKey()) r.send('y', ['hello', h.runKey()]);
   }
 
@@ -199,12 +212,13 @@ export async function netPlay(who: Who, h: Hooks) {
   const run = (c: Rider, [, a, l, j]: InputMsg, people: { x: number; z: number; jh?: number }[]) => { travel(w, c, { a: a / 1000, l: l / 100, j: j == 1 }, people); const f = h.fence(); if (f > 0) ropes(c); else if (f < 0 && !inRoom(c.z)) keepOut(c); };
 
   /** The server is right. Take its state, then replay what it has not seen yet. */
-  function reconcile(ack: number, [x, z, ry, jh, vy]: Self, [bike, v, sr]: RideState = [-1, 0, 0]) {
+  function reconcile(ack: number, [x, z, ry, jh, vy]: Self, [bike, v, sr]: RideState = [-1, 0, 0], doorChanged = false) {
     pending = pending.filter(i => i[0] > ack);
     const c = { x, z, ry, jh, vy, sp: cur.sp, bike, v, sr }, people = standing();
     for (const i of pending) run(c, i, people);
     const dx = cur.x - c.x, dz = cur.z - c.z, d = Math.hypot(dx, dz);
     biggest = Math.max(biggest, d);
+    if (doorChanged) { cur = c; prev = { ...c }; ex = ez = 0; return; }
     if (d > SNAP_DISTANCE) ex = ez = 0; else { ex += dx; ez += dz; } // small errors are hidden by sliding, large ones jump
     prev = { ...c, x: prev.x - dx, z: prev.z - dz, ry: prev.ry, jh: prev.jh };
     cur = c;
@@ -244,7 +258,8 @@ export async function netPlay(who: Who, h: Hooks) {
     h.meal(s.meal);
     bench = s.bench ?? -1;
     if (bench >= 0) pending = []; // the server threw them away too
-    reconcile(s.ack, s.me, s.ride);
+    const doorChanged = s.ensia !== undefined && syncFixtures(s.ensia);
+    reconcile(s.ack, s.me, s.ride, doorChanged);
   }
 
   function draw(o: Other, now: number) {
@@ -311,6 +326,12 @@ export async function netPlay(who: Who, h: Hooks) {
     actor(id: number) { return id == welcome.id ? h.me : others.get(id)?.c; },
     /** Through the door in front of me. */
     door() { if (!down) room.send('h'); },
+    get ensiaFixtures() { return ensiaFixtures; },
+    ensiaFixture({ kind, id }: EnsiaFixture) {
+      if (down || gone) return;
+      const state = kind === 'door' ? ensiaFixtures.doors : ensiaFixtures.lights;
+      room.send('ef', [kind, id, !state[id]] satisfies EnsiaFixtureMsg);
+    },
     /** On the bike in front of me, or off. */
     bike() { if (!down) room.send('b'); },
     /** On the bench in front of me, or up again. */

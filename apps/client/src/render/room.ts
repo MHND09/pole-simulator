@@ -1,3 +1,4 @@
+import { drawEnsiaFixtures } from './ensia-fixtures.js';
 import { invitation, kindOf } from '@pole/content';
 import { release } from './zones.ts';
 import { EMPTY, insideOf, roomCentre, type Door } from '@pole/shared';
@@ -86,7 +87,7 @@ export function createRooms(k: Tools) {
     else void own().then(draw => {
       if (now !== g) return;
       draw({
-        ...k, group: g, room: d.room, name: d.name, colour: c, flat, text,
+        ...k, drawEnsiaFixtures, group: g, room: d.room, name: d.name, colour: c, flat, text,
         replaceShell: () => release(base),
       });
     }).catch(e => console.error('The inside of', d.name, e));
@@ -100,6 +101,9 @@ export function createRooms(k: Tools) {
       shown = i;
       if (now) { release(now); now = null; }
       if (i >= 0 && k.doors[i]) now = build(i);
+    },
+    frame(dt: number, minute: number, player: { x: number; z: number }, state: unknown) {
+      now?.userData.frame?.(dt, minute, player.x - now.position.x, player.z - now.position.z, state);
     },
     get shown() { return shown; },
   };

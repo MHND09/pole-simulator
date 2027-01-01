@@ -1,3 +1,4 @@
+import { addDisplays } from './displays.js';
 import drawEntrance from './entrance.js';
 import floorMap from './floor.js';
 import { layout } from './layout.js';
@@ -222,6 +223,13 @@ export default function drawSchool(tools) {
     signs.push(part(p, '#ffffff', x, y, z, 1, 1, 1, 0, 0, turn));
   }
   const material = lighting.material(new T.MeshBasicMaterial({ map: atlas, alphaTest: .32 }), 'signs', cutaway);
+  const refresh = addDisplays(tools, atlas, signs);
   group.add(new T.Mesh(merge(signs), material));
+  const fixtures = tools.drawEnsiaFixtures(tools, material => lighting.material(material, 'doors', cutaway));
+  group.userData.frame = (dt, minute, x, z, state) => {
+    lighting.update(minute, state.lights, state.doors);
+    fixtures.update(state);
+    refresh();
+  };
   tools.replaceShell?.();
 }
